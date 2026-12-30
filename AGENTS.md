@@ -9,6 +9,7 @@
 
 - This repository is a fork. For each new feature request, compare a plugin with a change to OpenCode's source. Consider what the plugin API supports and how each option affects future upstream merges. Before implementation, tell the user which approach you recommend and why.
 - If you change OpenCode's source to implement the feature, rebuild and reinstall OpenCode locally.
+- Never push to the upstream main source repository (`anomalyco/opencode`). Push only to this fork (`origin`, `LLMpsycho/opencode`), and open pull requests only between branches in this fork. Check `git remote get-url origin` before every push.
 
 ## Session Worktrees
 
