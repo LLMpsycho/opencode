@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.23: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.24: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -102,8 +102,8 @@ type MenubarMenu = "app" | "file" | "edit" | "view" | "go" | "window" | "help";
 /** A fixed place in the app's shell that a slot fills. */
 type SlotName = "window.bottom" | "window.right" | "session.header" | "session.location.menu" | "session.panel.end" | "session.panel.new" | "session.panel.new.list" | "home.main" | "new-session.composer.after" | "session.message.footer" | "session.message.menu" | "sidebar.section" | "sidebar.header" | "sidebar.footer" | "window.overlay" | "window.top" | "composer.before" | "composer.toolbar" | "titlebar.end";
 
-/** A host settings page a settings page can add a section to. */
-type HostSettingsPage = "general" | "servers";
+/** A host settings page a settings page joins: as a section, or on `models` as a tab. */
+type HostSettingsPage = "general" | "servers" | "models";
 
 /** Where a contributed server stands. */
 type ServerState = "stopped" | "starting" | "auth" | "ready" | "failed" | "incompatible";
@@ -8116,6 +8116,11 @@ interface ModelEntry {
     free: boolean;
     /** Whether any of its token prices is above zero. */
     paid: boolean;
+    /**
+     * Whether the model is turned on in Settings › Models.
+     * @since 1.24
+     */
+    visible: boolean;
 }
 
 /** A short inline annotation a plugin attaches to a model row in the model picker (`Models.SetBadges`). */
@@ -9812,7 +9817,7 @@ interface SettingsPageSpec {
     description?: string;
     /** Its navigation icon. */
     icon?: IconName;
-    /** Adds a section to this host page instead of a page of its own. */
+    /** Adds a section to this host page instead of a page of its own. On `models` the page is a tab of Settings › Models, not a section. */
     page?: HostSettingsPage;
     /** Lists the page in the About group, such as release notes. */
     about?: boolean;

@@ -9,6 +9,7 @@ use opencode_plugin_runtime::contribs::Contribs;
 use opencode_plugin_runtime::dormant::Record;
 use opencode_plugin_runtime::machines::LifeEvent;
 use opencode_plugin_runtime::sources::Tier;
+use opencode_plugin_spec::HostSettingsPage;
 
 use super::activity::source_active;
 use super::super::dormant::core::{debug_held, wake_owners_with_id};
@@ -29,7 +30,7 @@ fn plugin_matches_settings_page(
 ) -> bool {
     match page {
         SettingsPage::Plugin(key) => {
-            c.settings_pages.iter().any(|s| s.spec.page.is_none() && (s.key == key || s.spec.id == key))
+            c.settings_pages.iter().any(|s| s.spec.section_of().is_none() && (s.key == key || s.spec.id == key))
         }
         SettingsPage::Servers => {
             c.settings_pages.iter().any(|s| s.spec.page.map(|hp| hp.as_str()) == Some("servers"))
@@ -38,9 +39,16 @@ fn plugin_matches_settings_page(
         SettingsPage::Extensions => !c.settings.is_empty(),
         other => {
             let page_id = other.id();
-            c.settings_pages.iter().any(|s| s.spec.page.map(|hp| hp.as_str()) == Some(page_id))
+            c.settings_pages.iter().any(|s| s.spec.section_of().map(|hp| hp.as_str()) == Some(page_id))
         }
     }
+}
+
+/// [`SettingsPageSpec::section_of`](opencode_plugin_spec::SettingsPageSpec::section_of) of a
+/// recorded page.
+fn record_section_of(spec: &serde_json::Value) -> Option<&str> {
+    let page = spec.get("page").and_then(serde_json::Value::as_str)?;
+    (page != HostSettingsPage::Models.as_str()).then_some(page)
 }
 
 /// Whether dormant `record` of plugin `id` draws on the active Settings page (when Settings is open).
@@ -56,7 +64,7 @@ pub fn record_matches_active_settings_page(
     let pages = record.window.get("settings_pages").map(Vec::as_slice).unwrap_or(&[]);
     match page {
         SettingsPage::Plugin(key) => pages.iter().any(|e| {
-            e.spec.get("page").is_none_or(serde_json::Value::is_null)
+            record_section_of(&e.spec).is_none()
                 && (e.key == key
                     || e.spec.get("id").and_then(serde_json::Value::as_str) == Some(key))
         }),
@@ -72,7 +80,7 @@ pub fn record_matches_active_settings_page(
             let page_id = other.id();
             pages
                 .iter()
-                .any(|e| e.spec.get("page").and_then(serde_json::Value::as_str) == Some(page_id))
+                .any(|e| record_section_of(&e.spec) == Some(page_id))
         }
     }
 }

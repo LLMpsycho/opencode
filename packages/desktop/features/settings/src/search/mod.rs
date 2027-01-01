@@ -14,7 +14,7 @@ use opencode_kit::servers::ServerKey;
 use opencode_ui::keymap::{self, Bind};
 use rune::{Icon, Key, KeyEvent, TextEdit, Tx};
 
-use crate::host::{PluginSearchItem, SettingsHost};
+use crate::host::SettingsHost;
 use crate::pages::{self, ExtensionsTab, Page};
 
 mod cache;
@@ -327,6 +327,9 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
     if s.settings().model_roles() {
         out.push(entry("models:roles".into(), &Page::Roles, t!("settings.roles.title"), Page::Models.label(), None, "subagents agents general explore title model", "", false));
     }
+    for tab in pages::subtabs::plugin_tabs(inputs.plugin_pages) {
+        out.push(entry(format!("models:{}", tab.id), &Page::Plugin(tab.id.clone()), &tab.title, Page::Models.label(), None, "", "", false));
+    }
     out.push(entry("projects:worktrees".into(), &Page::Worktrees, t!("settings.tab.workspaces"), Page::Projects.label(), None, "workspaces disk usage cleanup delete", "", false));
     for (tab, id, title, keywords) in [
         (ExtensionsTab::Mcps, "mcps", t!("settings.extensions.tab.mcps"), "model context protocol tools"),
@@ -338,7 +341,7 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
         out.push(e);
     }
     append_shortcut_entries(s, &mut out);
-    plugin_entries(s, inputs.plugin_search, inputs.resolved_pages, &mut out);
+    plugin_entries(s, inputs, &mut out);
     for e in out.iter_mut().filter(|e| e.page.per_server() || e.target.as_deref() == Some("settings-shell")) {
         if multiple {
             e.owner = selected.name.clone();
@@ -473,23 +476,29 @@ fn append_shortcut_entries(s: &dyn SettingsHost, out: &mut Vec<Entry>) {
 
 /// What plugins declare: their manifests' `[[settings_search]]` rows (known before they load),
 /// their settings rows (Extensions › Plugins) and their pages' entries.
-fn plugin_entries(s: &dyn SettingsHost, items: &[PluginSearchItem], resolved: &[cache::ResolvedPage<'_>], out: &mut Vec<Entry>) {
-    for e in items {
+fn plugin_entries(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>, out: &mut Vec<Entry>) {
+    for e in inputs.plugin_search {
+        let mut is_tab = false;
         let (page, where_) = match e.page.as_str() {
             "general" => (Page::General, format!("{} / {}", Page::General.label(), e.owner)),
             "plugins" => (Page::Extensions, Page::Extensions.label().to_owned()),
             "servers" => (Page::Servers, Page::Servers.label().to_owned()),
+            "models" => (Page::Models, format!("{} / {}", Page::Models.label(), e.owner)),
             id => {
-                let (key, title) = resolved
+                let (key, title) = inputs
+                    .resolved_pages
                     .iter()
                     .find(|(page, _)| *page == id)
                     .map(|(_, (key, title))| (key.clone(), title.clone()))
                     .unwrap_or_else(|| s.resolve_plugin_page(id));
-                (Page::Plugin(key), title.unwrap_or_else(|| e.owner.clone()))
+                let title = title.unwrap_or_else(|| e.owner.clone());
+                is_tab = pages::subtabs::plugin_tabs(inputs.plugin_pages).any(|tab| tab.id == key);
+                let where_ = if is_tab { format!("{} / {title}", Page::Models.label()) } else { title };
+                (Page::Plugin(key), where_)
             }
         };
-        let top = matches!(page, Page::Plugin(_)) && e.id == e.page;
-        out.push(entry(format!("plugin:{}:{}", e.owner, e.id), &page, &e.title, &where_, (!top).then_some(e.id.as_str()), &e.keywords, &e.description, top));
+        let names_page = matches!(page, Page::Plugin(_)) && e.id == e.page;
+        out.push(entry(format!("plugin:{}:{}", e.owner, e.id), &page, &e.title, &where_, (!names_page).then_some(e.id.as_str()), &e.keywords, &e.description, names_page && !is_tab));
     }
 }
 

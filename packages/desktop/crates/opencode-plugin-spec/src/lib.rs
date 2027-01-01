@@ -129,6 +129,14 @@ pub fn deserialize_string_enum<'de, D: Deserializer<'de>>(
     deserializer.deserialize_str(StringEnumVisitor { name, values, ends })?.map_err(D::Error::custom)
 }
 
+impl SettingsPageSpec {
+    /// The host page this is a section of. None for a page of its own, in the rail or as a tab on
+    /// Models.
+    pub fn section_of(&self) -> Option<HostSettingsPage> {
+        self.page.filter(|page| *page != HostSettingsPage::Models)
+    }
+}
+
 /// The files an author's editor needs, by path relative to a plugins folder, for
 /// `opencode-desktop --write-plugin-types <dir>`.
 #[cfg(not(target_arch = "wasm32"))]

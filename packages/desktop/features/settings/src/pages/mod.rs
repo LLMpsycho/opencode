@@ -56,6 +56,8 @@ pub struct State {
     pub models_reveal: models::Reveal,
     /// Per-server cached global agent models and visible subagents (`opencode#69420`).
     pub roles: roles::State,
+    /// The plugin page last open as a tab on Models ([`subtabs::poll`]).
+    pub models_tab: Option<String>,
     /// Active drag-to-toggle paint state on Settings > Models (`opencode#67754`).
     pub models_paint: opencode_ui::model_paint::PaintTracker,
 
@@ -754,15 +756,20 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         Page::Devices => devices::view(s, p),
         Page::Experimental => experimental::view(s, p),
         Page::About => about::view(s, p),
-        Page::Plugin(id) => plugin_page(s, p, id),
+        Page::Plugin(id) => plugin_page::<H>(s, p, id),
         Page::Project(dir, tab) => project::view(s, p, dir, *tab),
     }
 }
 
 /// A plugin's own page: its title, description, optional header actions, and body.
-fn plugin_page(s: &dyn SettingsHost, p: &Pal, id: &str) -> El {
+fn plugin_page<H: SettingsHost + 'static>(s: &dyn SettingsHost, p: &Pal, id: &str) -> El {
     let (title, description, body, actions) = s.plugin_page_view(p, id).unwrap_or_else(|| (id.to_owned(), String::new(), el(), None));
-    with_stack_key_parts(&["settings-", id.rsplit('.').next().unwrap_or(id), "-page"], |k| page_with(p, k, header_with(p, &title, &description, actions), body, true))
+    let header = header_with(p, &title, &description, actions);
+    let header = match subtabs::models::<H>(s, p, &Page::Plugin(id.to_owned())) {
+        Some(tabs) => col().w_full().gap(20.0).child(header).child(tabs),
+        None => header,
+    };
+    with_stack_key_parts(&["settings-", id.rsplit('.').next().unwrap_or(id), "-page"], |k| page_with(p, k, header, body, true))
 }
 
 /// `row` with the settings search's highlight behind it once a result revealed `target`.

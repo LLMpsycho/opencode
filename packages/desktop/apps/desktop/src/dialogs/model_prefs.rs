@@ -285,6 +285,13 @@ pub(crate) fn hydrate_or_defer_launch(
 
 }
 
+/// The saved prefs while launch hydration still defers them, for a reader that can't hydrate them
+/// (`&App`). None once `pickers.prefs` holds them.
+pub(crate) fn load_if_deferred(s: &App) -> Option<ModelPrefs> {
+    let slot = s.kernel.slots.try_untracked(&LAUNCH_HYDRATION)?;
+    (slot.states[Store::ModelPrefs as usize] == HydrationState::Deferred).then(load)
+}
+
 /// Hydrates deferred `model` and `model.presets` stores on demand (e.g. when opening the Model
 /// Picker before `on_ready`) and reloads them if another window wrote a newer copy.
 pub(crate) fn ensure_loaded(s: &mut App) {

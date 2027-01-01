@@ -44,16 +44,36 @@ pub struct PluginSearchItem {
     pub keywords: String,
 }
 
-/// Metadata for a plugin-contributed page shown in the Settings rail.
+/// Where a plugin-contributed page is listed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PluginPageGroup {
+    /// The rail's group with Terminal.
+    Tools,
+    /// The end of the rail's server group (e.g. Pairing).
+    Server,
+    /// A tab beside Models and Roles, not in the rail.
+    Models,
+    /// The rail's final group, before Experimental and About.
+    About,
+}
+
+/// Whether a plugin page can be shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginPageState {
+    Listed(PluginPageGroup),
+    /// Its plugin hasn't started yet, so it may still add the page.
+    Starting,
+    /// Its plugin is off, failed or removed, or no longer adds the page.
+    Gone,
+}
+
+/// Metadata for a plugin-contributed page shown in Settings.
 #[derive(Clone, Debug)]
 pub struct PluginPageMeta {
     pub id: String,
     pub title: String,
     pub icon: rune::IconSource,
-    /// Placed in the final group before Experimental and About.
-    pub in_about_group: bool,
-    /// Placed at the end of the server group (e.g. Pairing).
-    pub in_server_group: bool,
+    pub group: PluginPageGroup,
 }
 
 /// An HTTP server added by address (`servers.json` / global `server.list`).

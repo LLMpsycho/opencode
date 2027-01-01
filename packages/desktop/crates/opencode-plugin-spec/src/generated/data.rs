@@ -206,8 +206,10 @@ pub struct ModelEntry {
     pub free: bool,
     /// Whether any of its token prices is above zero.
     pub paid: bool,
+    /// Whether the model is turned on in Settings › Models.
+    pub visible: bool,
 }
-impl_record!(ModelEntry, ["providerId", "modelId", "name", "providerName", "integration", "free", "paid"], [], []);
+impl_record!(ModelEntry, ["providerId", "modelId", "name", "providerName", "integration", "free", "paid", "visible"], [], []);
 
 /// A short inline annotation a plugin attaches to a model row in the model picker (`Models.SetBadges`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
