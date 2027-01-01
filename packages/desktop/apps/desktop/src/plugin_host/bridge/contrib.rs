@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use opencode_kit::client_mcp::{McpCall, McpTool};
 use opencode_plugin_runtime::contribs::Contrib;
-use opencode_plugin_spec::McpToolSpec;
+use opencode_plugin_spec::{HostSettingsPage, McpToolSpec};
 use opencode_ui::virtual_key::with_prefixed_key;
 use rune::{El, Tx, icon, row};
 use rustc_hash::FxHasher;
@@ -384,7 +384,7 @@ pub fn settings_search(app: &App) -> Vec<SearchEntry> {
         out.extend(contribs.settings.iter().map(|c| SearchEntry { owner: owner.clone(), page: "plugins".to_owned(), id: c.spec.id.clone(), title: c.spec.title.clone(), description: c.spec.description.clone().unwrap_or_default(), keywords: c.spec.keywords.clone().unwrap_or_default() }));
         let mut live_pages: Vec<String> = Vec::new();
         for sp in &contribs.settings_pages {
-            let page = sp.spec.page.map(|p| p.as_str().to_owned()).unwrap_or_else(|| sp.key.to_owned());
+            let page = sp.spec.section_of().map_or(sp.key, |p| p.as_str()).to_owned();
             if let Some(entries) = &sp.spec.entries {
                 live_pages.push(page.clone());
                 for e in entries {
@@ -404,20 +404,23 @@ pub fn settings_search(app: &App) -> Vec<SearchEntry> {
                 }
             }
         }
+        // A manifest row names the plugin's tab on Models by its host page.
+        let tab = contribs.settings_pages.iter().find(|sp| sp.spec.page == Some(HostSettingsPage::Models)).map(|sp| sp.key);
         drop(contribs);
+        let page_of = |page: &str| tab.filter(|_| page == HostSettingsPage::Models.as_str()).unwrap_or(page).to_owned();
         let start = out.len();
         let extra: Vec<SearchEntry> = lp
             .manifest
             .settings_search
             .iter()
             .filter(|e| {
-                !live_pages.contains(&e.page)
+                !live_pages.contains(&page_of(&e.page))
                     && include_search_entry(app, plugin_id, &e.id)
                     && !has_search_id(&out, &mut seen_ids, &e.id)
             })
             .map(|e| SearchEntry {
                 owner: owner.clone(),
-                page: e.page.clone(),
+                page: page_of(&e.page),
                 id: e.id.clone(),
                 title: e.title.clone(),
                 description: e.description.clone().unwrap_or_default(),

@@ -538,31 +538,33 @@ pub(super) fn build_theme(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsR
     lazy_signals(ctx, vmx, obj, theme_binding::SERVICE, theme_binding::SIGNALS)
 }
 
-type ModelsVersionCache = (opencode_kit::servers::ServerKey, (u64, u64), (u64, u64), u64);
+type ModelsVersionCache = (opencode_kit::servers::ServerKey, (u64, u64), (u64, u64), u64, u64);
 
 thread_local! {
     static MODELS_VERSION: std::cell::RefCell<Option<ModelsVersionCache>> = const { std::cell::RefCell::new(None) };
 }
 
-/// What the full model and provider catalog reads now, as a number (`Models.Changed`, `Dep::Models`).
+/// What the full model and provider catalog and the models' switches read now, as a number (`Models.Changed`, `Dep::Models`).
 pub fn models_version(app: &App) -> u64 {
     let catalog = &app.composer_ext.pickers.catalog;
-    // Register `Tracked` subscriptions on both catalog cells even on cache hit (`Dep::Models`).
+    // Register `Tracked` subscriptions on the catalog cells and the prefs even on cache hit (`Dep::Models`).
     let p = &**catalog;
+    let prefs = &app.composer_ext.pickers.prefs;
+    let shown_stamp = prefs.visibility_version();
     let cat_stamp = (rune::Tracked::id(catalog), rune::Tracked::version(catalog));
     let prov_stamp = app.catalogs_stamp();
     let server = crate::servers::runtime::active(app);
     if let Some(ver) = MODELS_VERSION.with_borrow(|c| {
         c.as_ref()
-            .filter(|(s, cs, ps, _)| s == server && *cs == cat_stamp && *ps == prov_stamp)
-            .map(|(_, _, _, v)| *v)
+            .filter(|(s, cs, ps, vs, _)| s == server && *cs == cat_stamp && *ps == prov_stamp && *vs == shown_stamp)
+            .map(|(.., v)| *v)
     }) {
         return ver;
     }
     let mut h = std::hash::DefaultHasher::new();
     (p.models.len(), p.limits.len(), p.paid.len(), p.providers.len()).hash(&mut h);
     for m in &p.models {
-        (m.provider(), m.id(), &m.name, m.free()).hash(&mut h);
+        (m.provider(), m.id(), &m.name, m.free(), prefs.visible(m)).hash(&mut h);
     }
     if let Some(infos) = app.provider_infos(None) {
         infos.len().hash(&mut h);
@@ -571,7 +573,7 @@ pub fn models_version(app: &App) -> u64 {
         }
     }
     let ver = h.finish();
-    MODELS_VERSION.with_borrow_mut(|c| *c = Some((server.clone(), cat_stamp, prov_stamp, ver)));
+    MODELS_VERSION.with_borrow_mut(|c| *c = Some((server.clone(), cat_stamp, prov_stamp, shown_stamp, ver)));
     ver
 }
 
@@ -634,6 +636,8 @@ impl models_binding::Service for ModelsHost {
         // array in the VM heap; callers (`plugins/usage`) scan transiently and drop the list.
         let list = with_app("Models.List", |app| {
             let p = &app.composer_ext.pickers.catalog;
+            let deferred = crate::model_prefs::load_if_deferred(app);
+            let prefs = deferred.as_ref().unwrap_or(&app.composer_ext.pickers.prefs);
             let infos = app.provider_infos(None).unwrap_or_default();
             let integrations: rustc_hash::FxHashMap<&str, &str> = infos
                 .iter()
@@ -649,6 +653,7 @@ impl models_binding::Service for ModelsHost {
                     integration: integrations.get(m.provider()).map(|s| (*s).to_owned()),
                     free: m.free(),
                     paid: p.paid.contains(&m.key),
+                    visible: prefs.visible(m),
                 })
                 .collect())
         })?;

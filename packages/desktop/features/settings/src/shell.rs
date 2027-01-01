@@ -13,7 +13,7 @@ use rune::{Color, Drag, El, Phase, PointerButton, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 use opencode_ui::palette::Pal;
 
-use crate::host::{PluginPageMeta, PluginSearchItem, ServerEntry, SettingsHost};
+use crate::host::{PluginPageGroup, PluginPageMeta, PluginSearchItem, ServerEntry, SettingsHost};
 use crate::pages::{self, Page};
 use crate::search;
 
@@ -72,13 +72,13 @@ pub(crate) fn groups_with(_s: &dyn SettingsHost, plugin_pages: &[PluginPageMeta]
     let mut tools = vec![Page::Terminal];
     let mut last = Vec::new();
     for p in plugin_pages {
-        if p.in_about_group {
-            last.push(Page::Plugin(p.id.clone()));
-        } else if p.in_server_group {
-            workspace.push(Page::Plugin(p.id.clone()));
-        } else {
-            tools.push(Page::Plugin(p.id.clone()));
-        }
+        let group = match p.group {
+            PluginPageGroup::Tools => &mut tools,
+            PluginPageGroup::Server => &mut workspace,
+            PluginPageGroup::About => &mut last,
+            PluginPageGroup::Models => continue,
+        };
+        group.push(Page::Plugin(p.id.clone()));
     }
     last.extend([Page::Experimental, Page::About]);
     [app, workspace, tools, last].into_iter().filter(|group| !group.is_empty()).collect()
@@ -109,6 +109,14 @@ fn page_in_groups(s: &dyn SettingsHost, page: &Page, plugin_pages: &[PluginPageM
     match page {
         Page::Plugin(id) => plugin_pages.iter().any(|p| p.id == *id),
         other => is_builtin_page_visible(s, other),
+    }
+}
+
+/// The rail item that stays highlighted while `page` is open: Models for a plugin's tab there.
+fn rail_page<'a>(page: &'a Page, plugin_pages: &[PluginPageMeta]) -> &'a Page {
+    match page {
+        Page::Plugin(id) if plugin_pages.iter().any(|p| p.group == PluginPageGroup::Models && p.id == *id) => &Page::Models,
+        other => other.rail_page(),
     }
 }
 
@@ -252,7 +260,7 @@ fn view_inner(s: &dyn SettingsHost, ops: &dyn ShellViewOps, p: &Pal, (width, hei
         .ml(margin.0)
         .mr(margin.1);
     if tabpanel_visible(s) {
-        let rail_page = resolved.rail_page();
+        let rail_page = rail_page(&resolved, frame.plugin_pages(s));
         let has_tab = matches!(resolved, Page::Project(..))
             || page_in_groups(s, rail_page, frame.plugin_pages(s));
         if has_tab {
@@ -282,7 +290,7 @@ fn content_region<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, page: &
 /// Untracked inputs for `"settings-content-body"`: palette/readability, wrap/compact layout,
 /// locale, scale, pointer mode, per-server inventory/availability, keymap overrides, plugin
 /// command catalog epoch, font epoch, theme registry generation, worktree sandboxes, minute
-/// timestamps, scroller gutters, and About metadata.
+/// timestamps, scroller gutters, plugins' tabs on Models, and About metadata.
 fn content_region_inputs(s: &dyn SettingsHost, p: &Pal, page: &Page, frame: &FrameData) -> u64 {
     use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -314,6 +322,11 @@ fn content_region_inputs(s: &dyn SettingsHost, p: &Pal, page: &Page, frame: &Fra
     }
     match page {
         Page::Providers => s.now_minute_ms().hash(&mut h),
+        Page::Models | Page::Roles => {
+            for tab in pages::subtabs::plugin_tabs(frame.plugin_pages(s)) {
+                (&tab.id, &tab.title).hash(&mut h);
+            }
+        }
         Page::Worktrees => (opencode_kit::model::project_sandboxes_version(), s.now_minute_ms()).hash(&mut h),
         Page::Devices => (s.settings_pages().devices.stamp(), s.now_minute_ms()).hash(&mut h),
         Page::Project(_, tab) => {
@@ -394,7 +407,7 @@ fn nav_region_inputs(s: &dyn SettingsHost, p: &Pal, width: f32, height: f32, fra
     let plugin_tabs = frame.plugin_pages(s);
     plugin_tabs.len().hash(&mut h);
     for meta in plugin_tabs {
-        (&meta.id, &meta.title, meta.in_about_group, meta.in_server_group).hash(&mut h);
+        (&meta.id, &meta.title, meta.group).hash(&mut h);
         match &meta.icon {
             rune::IconSource::Static(ic) => (0u8, ic.name).hash(&mut h),
             rune::IconSource::Dynamic(ic) => (1u8, ic.view().to_bits(), ic.body()).hash(&mut h),
@@ -495,7 +508,7 @@ fn tabpanel_visible(s: &dyn SettingsHost) -> bool {
 }
 
 fn nav_item<H: SettingsHost + 'static>(s: &H, p: &Pal, page: &Page, frame: &FrameData) -> El {
-    let on = pages::resolved_page(s).rail_page() == page;
+    let on = rail_page(&pages::resolved_page(s), frame.plugin_pages(s)) == page;
     let controls_panel = on && tabpanel_visible(s);
     let ink = if on { p.text } else { p.muted };
     let label = label_with(s, page, frame);
@@ -567,7 +580,7 @@ fn back_button<H: SettingsHost + 'static>(p: &Pal, project: bool) -> El {
 fn build_narrow_menu(s: &dyn SettingsHost) -> Menu {
     let frame = FrameData::default();
     let groups = groups_with(s, frame.plugin_pages(s));
-    let selected = s.settings_pages().page.id().to_owned();
+    let selected = rail_page(&s.settings_pages().page, frame.plugin_pages(s)).id().to_owned();
     let rows = groups.iter().map(|g| g.len() + 1).sum::<usize>() as f32;
     let mut menu = Menu::new(t!("command.category.settings")).align(rune::Align::End).gap(8.0).rows_before_scroll(rows);
     for (g, group) in groups.iter().enumerate() {

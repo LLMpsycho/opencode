@@ -11,7 +11,7 @@ mod dto;
 
 pub use config::{SettingsConfig, build_channel, build_version, configure};
 pub use dto::{
-    AboutInfo, CommandItem, HttpServer, PluginPageMeta, PluginSearchItem, PluginServerInfo,
+    AboutInfo, CommandItem, HttpServer, PluginPageGroup, PluginPageMeta, PluginPageState, PluginSearchItem, PluginServerInfo,
     ProviderRow, ServerEntry, ServerKind,
 };
 
@@ -285,6 +285,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn wake_settings_plugins(&mut self) {}
     fn plugin_pages(&self) -> Vec<PluginPageMeta> {
         Vec::new()
+    }
+    fn plugin_page_state(&self, _id: &str) -> PluginPageState {
+        PluginPageState::Gone
     }
     fn plugin_page_view(&self, _p: &Pal, _id: &str) -> Option<(String, String, El, Option<El>)> {
         None

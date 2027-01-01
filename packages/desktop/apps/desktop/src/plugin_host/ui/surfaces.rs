@@ -16,6 +16,7 @@ use crate::palette::Pal;
 use crate::plugin_host::plugin::{Contrib, Contribs};
 use crate::plugin_host::services::{self, map};
 use crate::plugin_host::{Life, LiveVm, console, cx, dormant, epoch, icons, reload_plugin, runtime::engine, surface_epoch_for_key};
+use crate::settings::{PluginPageGroup, PluginPageState};
 use crate::view::UI_MED;
 
 mod code_blocks;
@@ -495,11 +496,11 @@ pub fn setting_rows(app: &App, p: &Pal, i: usize) -> Vec<(String, String, String
 }
 
 /// The settings pages plugins add: on host page `page` as sections, or as pages of their own
-/// (`page` None), by key.
+/// (`page` None; in the rail, or a tab on Models), by key.
 fn page_specs(app: &App, page: Option<&str>) -> Vec<(usize, &'static str, opencode_plugin_spec::SettingsPageSpec, Option<JsFn>)> {
     each::<(), _>(app, |c| c.settings_pages.iter().map(|s| (s.key, s.spec.clone(), s.f("render").cloned())).collect())
         .into_iter()
-        .filter(|(_, (_, spec, _))| spec.page.map(|p| p.as_str()) == page)
+        .filter(|(_, (_, spec, _))| spec.section_of().map(|p| p.as_str()) == page)
         .map(|(i, (key, spec, f))| (i, key, spec, f))
         .collect()
 }
@@ -579,10 +580,36 @@ pub fn settings_pages(app: &App, p: &Pal, page: &str) -> Vec<El> {
         .collect()
 }
 
-/// The plugins' own Settings pages, in order, by key, each with whether it belongs beside
-/// Experimental and About (`group: "about"`).
-pub fn settings_page_ids(app: &App) -> Vec<(String, bool)> {
-    page_specs(app, None).into_iter().map(|(_, key, spec, _)| (key.to_owned(), spec.about == Some(true))).collect()
+/// Where the plugin page `spec` is listed.
+fn page_group(spec: &opencode_plugin_spec::SettingsPageSpec) -> PluginPageGroup {
+    if spec.page == Some(opencode_plugin_spec::HostSettingsPage::Models) {
+        PluginPageGroup::Models
+    } else if spec.about == Some(true) {
+        PluginPageGroup::About
+    } else if spec.id == "pairing" {
+        PluginPageGroup::Server
+    } else {
+        PluginPageGroup::Tools
+    }
+}
+
+/// The plugins' own Settings pages, in order, by key, each with where it's listed.
+pub fn settings_page_ids(app: &App) -> Vec<(String, PluginPageGroup)> {
+    page_specs(app, None).into_iter().map(|(_, key, spec, _)| (key.to_owned(), page_group(&spec))).collect()
+}
+
+/// Whether the plugin page `key` is listed, may still come as its plugin starts, or is gone.
+pub fn settings_page_state(app: &App, key: &str) -> PluginPageState {
+    if let Some((_, _, spec, _)) = own_page(app, key) {
+        return PluginPageState::Listed(page_group(&spec));
+    }
+    let plugins = rune::Tracked::untracked(&app.plugins);
+    let owns = |id: &str| key.strip_prefix(id).is_some_and(|rest| rest.starts_with('.'));
+    let starting = match plugins.list.iter().find(|p| owns(&p.manifest.id)) {
+        Some(p) => matches!(p.life, Life::Discovered | Life::Loading),
+        None => plugins.boot.later().iter().any(|f| owns(&f.manifest.id)),
+    };
+    if starting { PluginPageState::Starting } else { PluginPageState::Gone }
 }
 
 fn own_page(app: &App, key: &str) -> Option<(usize, &'static str, opencode_plugin_spec::SettingsPageSpec, Option<JsFn>)> {

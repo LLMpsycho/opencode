@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.23)
+# OpenCode plugin API reference (contract 1.24)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.23`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.24`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -1110,12 +1110,13 @@ A fixed place in the app's shell that a slot fills.
 
 ### HostSettingsPage
 
-A host settings page a settings page can add a section to.
+A host settings page a settings page joins: as a section, or on `models` as a tab.
 
 | Value | Meaning |
 |---|---|
 | `"general"` | Settings › General. |
 | `"servers"` | Settings › Servers. |
+| `"models"` | Settings › Models. The page is a tab beside Models and Roles, not a section: it keeps its own title, description and header actions. Since 1.24. |
 
 ### ServerState
 
@@ -3490,6 +3491,7 @@ An entry in the host's model catalog (`Models.List`).
 | `integration` | `string \| undefined` | The provider's integration id, when connected through an integration. |
 | `free` | `boolean` | Whether the model is marked free. |
 | `paid` | `boolean` | Whether any of its token prices is above zero. |
+| `visible` | `boolean` | Whether the model is turned on in Settings › Models. Since 1.24. |
 
 ### ModelBadge
 
@@ -4687,7 +4689,7 @@ A settings page, or a section on a host page. Desktop's plugin API calls it `Set
 | `title` | `string` | Its navigation label. |
 | `description` | `string \| undefined` | The line under the page's title. A section on a host page has none. |
 | `icon` | `IconName \| undefined` | Its navigation icon. |
-| `page` | `HostSettingsPage \| undefined` | Adds a section to this host page instead of a page of its own. |
+| `page` | `HostSettingsPage \| undefined` | Adds a section to this host page instead of a page of its own. On `models` the page is a tab of Settings › Models, not a section. |
 | `about` | `boolean \| undefined` | Lists the page in the About group, such as release notes. |
 | `entries` | `SettingEntry[] \| undefined` | Search entries. |
 | `render` | `(view: View, props: SettingsPageProps) => UiNode \| null \| undefined` | Draws the page or section. |

@@ -182,6 +182,7 @@ pub mod model_entry {
     pub const KEY_INTEGRATION: Key = Key::new("integration");
     pub const KEY_FREE: Key = Key::new("free");
     pub const KEY_PAID: Key = Key::new("paid");
+    pub const KEY_VISIBLE: Key = Key::new("visible");
 }
 
 impl EncodeVal for spec::ModelEntry {
@@ -193,7 +194,8 @@ impl EncodeVal for spec::ModelEntry {
         let v_integration = self.integration.map(|v| v.encode_val(ctx));
         let v_free = self.free.encode_val(ctx);
         let v_paid = self.paid.encode_val(ctx);
-        record(ctx, 7, |out| {
+        let v_visible = self.visible.encode_val(ctx);
+        record(ctx, 8, |out| {
             out.key_val(model_entry::KEY_PROVIDER_ID, v_provider_id);
             out.key_val(model_entry::KEY_MODEL_ID, v_model_id);
             out.key_val(model_entry::KEY_NAME, v_name);
@@ -201,6 +203,7 @@ impl EncodeVal for spec::ModelEntry {
             if let Some(v) = v_integration { out.key_val(model_entry::KEY_INTEGRATION, v); }
             out.key_val(model_entry::KEY_FREE, v_free);
             out.key_val(model_entry::KEY_PAID, v_paid);
+            out.key_val(model_entry::KEY_VISIBLE, v_visible);
         })
     }
 }
@@ -422,26 +425,5 @@ impl EncodeData for spec::ProcessOutput {
         if let Some(v) = self.error { out.insert(process_output::KEY_ERROR.as_str().to_owned(), v.encode_data()); }
         out.insert(process_output::KEY_TIMED_OUT.as_str().to_owned(), self.timed_out.encode_data());
         Data::Map(out)
-    }
-}
-
-/// Static property keys for `QrCode` (zero dynamic key interning).
-pub mod qr_code {
-    use rune_psychoscript::bridge::Key;
-    pub const KEY_SIZE: Key = Key::new("size");
-    pub const KEY_MODULES: Key = Key::new("modules");
-    pub const KEY_ICON: Key = Key::new("icon");
-}
-
-impl EncodeVal for spec::QrCode {
-    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
-        let v_size = self.size.encode_val(ctx);
-        let v_modules = self.modules.encode_val(ctx);
-        let v_icon = self.icon.encode_val(ctx);
-        record(ctx, 3, |out| {
-            out.key_val(qr_code::KEY_SIZE, v_size);
-            out.key_val(qr_code::KEY_MODULES, v_modules);
-            out.key_val(qr_code::KEY_ICON, v_icon);
-        })
     }
 }

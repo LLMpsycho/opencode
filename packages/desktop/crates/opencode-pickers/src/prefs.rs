@@ -5,13 +5,23 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::ser::{SerializeMap, SerializeSeq, SerializeStruct};
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
+use crate::Model;
+
 const RECENT_LIMIT: usize = 5;
 const INDEX_THRESHOLD: usize = 8;
+
+/// The last [`ModelPrefs::visibility_version`] given out, across every window's prefs.
+static VISIBILITY_VERSION: AtomicU64 = AtomicU64::new(0);
+
+fn next_visibility_version() -> u64 {
+    VISIBILITY_VERSION.fetch_add(1, Ordering::Relaxed) + 1
+}
 
 /// How a host keeps the prefs: their JSON body, after each change.
 pub type Write = fn(String);
@@ -23,6 +33,7 @@ pub struct ModelPrefs {
     pub recent: Vec<String>,
     /// `provider:id` keys Manage models showed (true) or hid (false), in the order first set.
     pub user: Vec<(String, bool)>,
+    visibility_version: u64,
     /// The effort last chosen for each model, by `provider:id`: one of its efforts, or
     /// `default` for none (`ModelState.variant`, keyed `provider/model` there).
     variants: BTreeMap<String, String>,
@@ -52,7 +63,7 @@ impl ModelPrefs {
         let speeds = v["speed"].as_object().into_iter().flatten()
             .filter_map(|(k, speed)| Some((k.split_once('/').map(|(p, m)| [p, ":", m].concat())?, speed.as_str()?.to_owned())))
             .collect();
-        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, speeds, write }
+        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, visibility_version: next_visibility_version(), variants, speeds, write }
     }
 
     pub fn is_favorite(&self, key: &str) -> bool {
@@ -64,8 +75,20 @@ impl ModelPrefs {
         self.user.iter().find(|(k, _)| k == key).map(|(_, shown)| *shown)
     }
 
+    /// Whether the model is listed: as Manage models set it, else as Desktop lists it by default
+    /// (`models.tsx:128-140`).
+    pub fn visible(&self, m: &Model) -> bool {
+        self.visibility(&m.key).unwrap_or(!m.hidden())
+    }
+
+    /// Changes whenever `user` may have.
+    pub fn visibility_version(&self) -> u64 {
+        self.visibility_version
+    }
+
     /// Shows or hides models in the list, as Manage models' switches do.
     pub fn set_visibility<'a>(&mut self, keys: impl IntoIterator<Item = &'a str>, shown: bool) {
+        self.visibility_version = next_visibility_version();
         let mut iter = keys.into_iter();
         for _ in 0..INDEX_THRESHOLD {
             let Some(key) = iter.next() else {
@@ -385,7 +408,7 @@ struct PrefsWire<'a>(&'a ModelPrefs);
 impl Serialize for PrefsWire<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // Destructure exhaustively so adding a field to `ModelPrefs` updates this serializer.
-        let ModelPrefs { favorites, recent, user, variants, speeds, write: _ } = self.0;
+        let ModelPrefs { favorites, recent, user, variants, speeds, write: _, visibility_version: _ } = self.0;
         let has_speed = speeds.keys().any(|k| k.contains(':'));
         let mut s = serializer.serialize_struct("ModelPrefs", if has_speed { 5 } else { 4 })?;
         s.serialize_field("favorite", &RefListWire(favorites))?;

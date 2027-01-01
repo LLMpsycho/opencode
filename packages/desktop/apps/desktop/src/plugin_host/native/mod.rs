@@ -311,7 +311,7 @@ fn visit_visible_diff_sessions(s: &App, mut visit: impl FnMut(&str) -> bool) -> 
                 active_page.is_some_and(|page| {
                     contribs.settings_pages.iter().any(|c| {
                         c.spec.id == page_id
-                            && match &c.spec.page {
+                            && match c.spec.section_of() {
                                 Some(host) => host.as_str() == page.id(),
                                 None => matches!(
                                     page,

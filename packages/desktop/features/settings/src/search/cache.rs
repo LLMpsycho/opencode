@@ -204,7 +204,7 @@ fn hash_plugin_search<'a>(s: &dyn SettingsHost, plugin_search: &'a [PluginSearch
             e.keywords.as_str(),
         )
             .hash(&mut peh);
-        if !matches!(e.page.as_str(), "general" | "plugins" | "servers") {
+        if !matches!(e.page.as_str(), "general" | "plugins" | "servers" | "models") {
             let page_id = e.page.as_str();
             let idx = resolved_pages.iter().position(|(id, _)| *id == page_id).unwrap_or_else(|| {
                 let resolved = s.resolve_plugin_page(page_id);
@@ -274,7 +274,7 @@ pub(super) fn cached_index_with(s: &dyn SettingsHost, snap: &Snapshot<'_>) -> Ca
     let mut pgh = DefaultHasher::new();
     plugin_pages.len().hash(&mut pgh);
     for p in plugin_pages {
-        (p.id.as_str(), p.title.as_str(), p.in_about_group, p.in_server_group).hash(&mut pgh);
+        (p.id.as_str(), p.title.as_str(), p.group).hash(&mut pgh);
     }
     let plugin_pages_hash = pgh.finish();
 

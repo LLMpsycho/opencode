@@ -170,9 +170,13 @@ fn poll_ready_to_advance(
     true
 }
 
-/// Advances any pending Providers -> Models reveal (delegates reveal advancement through
-/// `split_bridge` on `wasm32` so folds and `scroll_into_view` stay in `settings_models`).
+/// Leaves a plugin's tab that is gone, and advances any pending Providers -> Models reveal
+/// (delegates reveal advancement through `split_bridge` on `wasm32` so folds and
+/// `scroll_into_view` stay in `settings_models`).
 pub fn poll(s: &mut dyn SettingsHost, tx: &mut Tx) -> bool {
+    if super::subtabs::poll(s, tx) {
+        return true;
+    }
     #[cfg(target_arch = "wasm32")]
     let ready = split_bridge::is_ready();
     #[cfg(not(target_arch = "wasm32"))]

@@ -182,7 +182,7 @@ pub struct SettingsPageSpec {
     pub description: Option<String>,
     /// Its navigation icon.
     pub icon: Option<String>,
-    /// Adds a section to this host page instead of a page of its own.
+    /// Adds a section to this host page instead of a page of its own. On `models` the page is a tab of Settings › Models, not a section.
     pub page: Option<HostSettingsPage>,
     /// Lists the page in the About group, such as release notes.
     pub about: Option<bool>,

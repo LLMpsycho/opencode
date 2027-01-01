@@ -29,7 +29,7 @@ pub enum Page {
     Devices,
     Experimental,
     About,
-    /// A plugin's own page (`SettingsPage` without a host page), by its contribution key.
+    /// A plugin's own page or its tab on Models, by its contribution key.
     Plugin(String),
     /// A project's own pages (`SettingsProjectView`), by its folder.
     Project(String, project::Tab),

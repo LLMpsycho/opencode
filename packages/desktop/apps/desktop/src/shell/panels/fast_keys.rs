@@ -636,6 +636,7 @@ pub(super) fn plugin_watched_stamp(app: &App) -> (u64, u32) {
         (
             tracked_stamp(&app.composer_ext.pickers.catalog),
             app.catalogs_stamp(),
+            app.composer_ext.pickers.prefs.visibility_version(),
         )
             .hash(&mut h);
     }

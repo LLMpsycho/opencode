@@ -564,10 +564,9 @@ impl Pickers {
         self.staged.insert(key.to_owned(), effort.to_owned());
     }
 
-    /// Whether the model is listed: as Manage models set it, else as Desktop lists it by default
-    /// (`models.tsx:128-140`).
+    /// [`ModelPrefs::visible`].
     pub fn visible(&self, m: &Model) -> bool {
-        self.prefs.visibility(&m.key).unwrap_or(!m.hidden())
+        self.prefs.visible(m)
     }
 
     /// Whether a default-collapsed model (`!visible(m)`) may still be discovered by an explicit

@@ -204,12 +204,14 @@ string_enum! {
 }
 
 string_enum! {
-    /// A host settings page a settings page can add a section to.
+    /// A host settings page a settings page joins: as a section, or on `models` as a tab.
     pub enum HostSettingsPage {
         /// Settings › General.
         General = "general",
         /// Settings › Servers.
         Servers = "servers",
+        /// Settings › Models. The page is a tab beside Models and Roles, not a section: it keeps its own title, description and header actions.
+        Models = "models",
     }
 }
 
