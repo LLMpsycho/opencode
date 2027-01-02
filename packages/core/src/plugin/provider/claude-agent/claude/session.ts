@@ -171,6 +171,7 @@ export async function start(options: Options) {
     },
     interrupt,
     stop,
+    kill: () => session.close(),
     setModel: (model: string) => session.setModel(model),
     contextWindow: () => ClaudeProbe.contextWindow(session),
     setEffort: (effort: Options["effort"]) => session.applyFlagSettings({ effortLevel: effort ?? null }),

@@ -3,7 +3,7 @@ export * as Config from "./config.js"
 import { Schema } from "effect"
 import { ephemeral, inventory } from "./event.js"
 import { Permission } from "./permission.js"
-import { AbsolutePath, optional } from "./schema.js"
+import { AbsolutePath, optional, PositiveInt } from "./schema.js"
 import { ConfigAgent } from "./config/agent.js"
 import { ConfigMedia } from "./config/media.js"
 import { ConfigCompaction } from "./config/compaction.js"
@@ -129,10 +129,18 @@ const AgentPatch = Schema.Struct({
   model: Schema.NullOr(ConfigModel.Short).pipe(optional),
 })
 
+const ProviderPatch = Schema.Struct({
+  settings: Schema.Struct({
+    headerTimeout: Schema.NullOr(PositiveInt).pipe(optional),
+    chunkTimeout: Schema.NullOr(PositiveInt).pipe(optional),
+  }).pipe(optional),
+})
+
 export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
   worktree: Schema.NullOr(ConfigWorktree.Info).pipe(optional),
   agents: Schema.Record(Schema.NonEmptyString, AgentPatch).pipe(optional),
+  providers: Schema.Record(Schema.NonEmptyString, ProviderPatch).pipe(optional),
   experimental: Schema.Struct({
     mcp_apps: Schema.NullOr(Schema.Boolean).pipe(optional),
     remote_gui_plugins: Schema.NullOr(Schema.Boolean).pipe(optional),

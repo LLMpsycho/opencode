@@ -6,6 +6,7 @@ import { Effect } from "effect"
 import { ClaudeAccounts } from "@opencode/core/plugin/provider/claude-agent/claude/accounts"
 import { ClaudeQueryOptions } from "@opencode/core/plugin/provider/claude-agent/claude/query-options"
 import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/claude/sessions"
+import { ClaudeSilence } from "@opencode/core/plugin/provider/claude-agent/claude/silence"
 import { ClaudeStatus } from "@opencode/core/plugin/provider/claude-agent/claude/status"
 import { ClaudeAgentLanguageModel } from "@opencode/core/plugin/provider/claude-agent/language-model/claude-agent-language-model"
 import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
@@ -65,6 +66,7 @@ const build = Effect.fn(function* (
     "haiku",
     { run: (request, signal) => Effect.runPromiseWith(context)(run(request), { signal }) },
     ClaudeQueryOptions.connectionEnv({ settings }),
+    ClaudeSilence.limits(settings),
   )
 })
 

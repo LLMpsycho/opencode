@@ -7,12 +7,15 @@ import type {
   LanguageModelV3TextPart,
   LanguageModelV3ToolCallPart,
 } from "@ai-sdk/provider"
+import { AIError } from "@opencode/ai/effect"
 import { Effect, Fiber, Semaphore } from "effect"
 import { ClaudeIO } from "./io.js"
 import { ClaudeProbe } from "./probe.js"
 import type { ClaudeStatus } from "./status.js"
+import { attempt, attemptSync, interrupt, kill, type Live, stop } from "./process.js"
 import { ClaudeQueryOptions } from "./query-options.js"
 import { ClaudeSession } from "./session.js"
+import { ClaudeSilence } from "./silence.js"
 import { SessionRecord } from "../sync/record.js"
 import { Checkpoints } from "../sync/checkpoints.js"
 import { SyncDecision } from "../sync/decide.js"
@@ -38,17 +41,8 @@ export interface Request {
   readonly system: NonNullable<Options["systemPrompt"]>
   readonly prompt: LanguageModelV3Prompt
   readonly tools: readonly LanguageModelV3FunctionTool[]
+  readonly limits?: ClaudeSilence.Limits
   readonly emit: (message: SDKMessage) => void
-}
-
-interface LiveProcess {
-  readonly session: ClaudeSession.Interface
-  readonly pending: PendingTools.Interface
-  model: string
-  effort?: Options["effort"]
-  // Settings that need a new process to change. Model and effort change on the running one.
-  readonly launch: string
-  waiting?: string[]
 }
 
 interface ToolContinuation {
@@ -60,7 +54,7 @@ interface Entry {
   readonly lock: Semaphore.Semaphore
   // Requests running or waiting for the lock.
   requests: number
-  process?: LiveProcess
+  process?: Live
   record?: SessionRecord.Record
   resumeAt?: string
   configDir?: string
@@ -81,37 +75,12 @@ export interface Interface {
 const launch = (request: Request) =>
   JSON.stringify([request.maxOutputTokens, request.connection, request.system, request.tools])
 
-const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
-const attempt = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: toError })
-const attemptSync = <A>(run: () => A) => Effect.try({ try: run, catch: toError })
-
 export function registry() {
   const entries = new Map<string, Entry>()
   // Side calls share startup/draining with chat, but are tracked only until their request ends.
   const temporary = new Set<Entry>()
   let owners = 0
   let handover: Fiber.Fiber<void, never> | undefined
-
-  const interrupt = Effect.fn("ClaudeSessions.interrupt")(function* (entry: Entry) {
-    const process = entry.process
-    if (!process) return
-    yield* attempt(() => process.session.interrupt())
-    process.pending.clear()
-    process.waiting = undefined
-  }, Effect.uninterruptible)
-
-  const stop = Effect.fn("ClaudeSessions.stop")(function* (entry: Entry) {
-    const process = entry.process
-    if (!process) return
-    yield* attempt(() => process.session.stop()).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          process.pending.clear()
-          entry.process = undefined
-        }),
-      ),
-    )
-  }, Effect.uninterruptible)
 
   // The registry outlives locations and an entry keeps the one that ran it in memory, so drop it once its process has
   // stopped. Its record is saved, so the next request resumes it. A waiting request keeps it, or the session could
@@ -293,8 +262,10 @@ export function registry() {
       const seen = new Set<string>()
       let messageID: string | undefined
       const waiting: string[] = []
+      const silence = yield* ClaudeSilence.watch(request.limits)
 
       const emit = (message: SDKMessage) => {
+        silence.observe(message)
         if (message.type === "system" && message.subtype === "init" && request.tools.length > 0) {
           const connected = message.mcp_servers.some(
             (server) => server.name === "opencode" && server.status === "connected",
@@ -342,6 +313,7 @@ export function registry() {
       let interrupted = false
       let started = false
       let parked = false
+      let silent = false
       const step = Effect.gen(function* () {
         if (!continuation) session.begin(content, userID)
         if (continuation) {
@@ -351,7 +323,14 @@ export function registry() {
           }
         }
         started = true
-        const outcome = yield* attempt(() => session.readStep(emit, request.tools))
+        const outcome = yield* attempt(() => session.readStep(emit, request.tools)).pipe(
+          Effect.raceFirst(silence.elapsed),
+        )
+        if (outcome instanceof AIError) {
+          silent = true
+          yield* kill(entry)
+          return yield* Effect.fail(outcome)
+        }
         parked = outcome === "tools"
         completed = true
         live.waiting = parked ? waiting : undefined
@@ -364,7 +343,8 @@ export function registry() {
       })
 
       const saveRecord = Effect.gen(function* () {
-        if (!request.sessionID || !session.persisted || !started) return
+        // Claude's transcript can end on the unanswered prompt, so a silent turn drops its history and is not resumed.
+        if (!request.sessionID || !(session.persisted || silent) || !started) return
         const history =
           completed || interrupted
             ? Checkpoints.build({

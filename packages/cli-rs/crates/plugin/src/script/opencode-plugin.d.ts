@@ -5174,6 +5174,12 @@ declare module "opencode:plugin" {
           agents?: Record<string, {
             model?: ConfigModelShort | null
           }>
+          providers?: Record<string, {
+            settings?: {
+              headerTimeout?: number | null
+              chunkTimeout?: number | null
+            }
+          }>
           experimental?: {
             mcp_apps?: boolean | null
             remote_gui_plugins?: boolean | null

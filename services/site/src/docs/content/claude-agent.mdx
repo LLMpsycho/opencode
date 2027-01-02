@@ -85,6 +85,11 @@ your shell.
 
 Set them on a model to override the provider's values for that model.
 
+OpenCode also applies the two timeouts to each step, because Claude Code raises a stream limit below five minutes to
+five minutes and repeats a timed-out request before it reports a failure. A step fails when Claude does not start to
+answer within `settings.headerTimeout`, or stops for longer than `settings.chunkTimeout`. Without these settings,
+OpenCode sets no limit of its own.
+
 ## Use a second Claude account
 
 Sign in to the second account in its own folder. Your usual login stays unchanged.

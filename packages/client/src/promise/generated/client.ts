@@ -2089,6 +2089,7 @@ export function make(options: ClientOptions) {
                 shell: input?.["shell"],
                 worktree: input?.["worktree"],
                 agents: input?.["agents"],
+                providers: input?.["providers"],
                 experimental: input?.["experimental"],
               },
               successStatus: 204,
