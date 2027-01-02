@@ -15353,6 +15353,30 @@ pub struct ExperimentalConfigUpdateInputAgentsValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalConfigUpdateInputProvidersValueSettings {
+    #[serde(
+        rename = "headerTimeout",
+        default,
+        deserialize_with = "crate::de::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub header_timeout: Option<Option<i64>>,
+    #[serde(
+        rename = "chunkTimeout",
+        default,
+        deserialize_with = "crate::de::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub chunk_timeout: Option<Option<i64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalConfigUpdateInputProvidersValue {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<ExperimentalConfigUpdateInputProvidersValueSettings>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ExperimentalConfigUpdateInputExperimental {
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<Option<bool>>,
@@ -15366,6 +15390,7 @@ pub struct ExperimentalConfigUpdateInput {
     pub shell: Option<Option<String>>,
     pub worktree: Option<Option<ConfigWorktree>>,
     pub agents: Option<IndexMap<String, ExperimentalConfigUpdateInputAgentsValue>>,
+    pub providers: Option<IndexMap<String, ExperimentalConfigUpdateInputProvidersValue>>,
     pub experimental: Option<ExperimentalConfigUpdateInputExperimental>,
 }
 

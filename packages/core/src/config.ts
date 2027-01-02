@@ -3,8 +3,7 @@ export * as Config from "./config.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import path from "path"
 import { isDeepStrictEqual } from "node:util"
-import { isRecord } from "@opencode/util/record"
-import { applyEdits, modify, type ParseError, parse } from "jsonc-parser"
+import { type ParseError, parse } from "jsonc-parser"
 import { Context, Effect, FiberHandle, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
 import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
 import { App } from "./app.js"
@@ -19,6 +18,7 @@ import { Location } from "./location.js"
 import { AbsolutePath } from "./schema.js"
 import { ConfigVariable } from "./config/variable.js"
 import { ConfigNormalize } from "./config/normalize.js"
+import { ConfigPatch } from "./config/patch.js"
 import { ConfigDiscovery } from "./config/discovery.js"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
@@ -595,7 +595,7 @@ export const layer = (options?: Options) =>
             (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
           const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
           const updated = yield* Effect.try({
-            try: () => applyPatch(text, patch),
+            try: () => ConfigPatch.apply(text, patch),
             catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
           })
           yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
@@ -668,121 +668,3 @@ export function configured(options?: Options) {
 }
 
 export const node = configured()
-
-function applyPatch(text: string, patch: Patch) {
-  const withShell = patch.shell !== undefined ? editConfigJson(text, ["shell"], patch.shell ?? undefined) : text
-  const withWorktree =
-    patch.worktree !== undefined ? editConfigJson(withShell, ["worktree"], patch.worktree ?? undefined) : withShell
-  const withAgents = patch.agents
-    ? Object.entries(patch.agents).reduce(
-        (current, [id, agent]) =>
-          agent.model === undefined ? current : applyAgentModelPatch(current, id, agent.model),
-        withWorktree,
-      )
-    : withWorktree
-  const withMcpApps =
-    patch.experimental?.mcp_apps === undefined
-      ? withAgents
-      : editConfigJson(withAgents, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
-  if (patch.experimental?.remote_gui_plugins === undefined) return withMcpApps
-  return editConfigJson(
-    withMcpApps,
-    ["experimental", "remote_gui_plugins"],
-    patch.experimental.remote_gui_plugins ?? undefined,
-  )
-}
-
-function applyAgentModelPatch(text: string, id: string, model: string | null) {
-  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
-  if (!isRecord(parsed)) return model !== null ? editConfigJson(text, ["agents", id, "model"], model) : text
-  const nativeAgent = ownRecord(parsed.agents, id)
-  const legacyRoots = legacyAgentRoots(parsed, id)
-
-  // Edit legacy V1 `agent.<id>` / `mode.<id>` entries in place when no native `agents.<id>` exists,
-  // avoiding a duplicate native block that would silently shadow later edits to the legacy entry.
-  if (!nativeAgent && legacyRoots.length > 0) {
-    if (model !== null) {
-      const target = legacyRoots[0]!
-      const entry = ownRecord(parsed[target], id)!
-      const [base, variant] = splitModelVariant(model)
-      const withModel = editConfigJson(text, [target, id, "model"], base)
-      if (variant) return editConfigJson(withModel, [target, id, "variant"], variant)
-      return Object.hasOwn(entry, "variant") ? editConfigJson(withModel, [target, id, "variant"], undefined) : withModel
-    }
-
-    const cleared = legacyRoots.reduce((current, root) => {
-      const entry = ownRecord(parsed[root], id)
-      const withoutModel =
-        entry && Object.hasOwn(entry, "model") ? editConfigJson(current, [root, id, "model"], undefined) : current
-      const withoutVariant =
-        entry && Object.hasOwn(entry, "variant")
-          ? editConfigJson(withoutModel, [root, id, "variant"], undefined)
-          : withoutModel
-      return pruneEmptyObjectPath(withoutVariant, [root, id])
-    }, text)
-    if (id === "title" && typeof parsed.small_model === "string")
-      return editConfigJson(cleared, ["agents", "title"], {})
-    return cleared
-  }
-
-  if (model !== null) return editConfigJson(text, ["agents", id, "model"], model)
-
-  const withoutModel =
-    nativeAgent && Object.hasOwn(nativeAgent, "model") ? editConfigJson(text, ["agents", id, "model"], undefined) : text
-  // Keep an explicit native `agents.<id>` when legacy V1 keys still supply a model (such as `small_model`
-  // for `title`, or a legacy block alongside a native one) without deleting the legacy keys.
-  if (hasLegacyAgentModel(parsed, id))
-    return nativeAgent ? withoutModel : editConfigJson(withoutModel, ["agents", id], {})
-  return nativeAgent ? pruneEmptyObjectPath(withoutModel, ["agents", id]) : withoutModel
-}
-
-function ownRecord(parent: unknown, key: string) {
-  if (!isRecord(parent) || !Object.hasOwn(parent, key)) return undefined
-  const value = parent[key]
-  return isRecord(value) ? value : undefined
-}
-
-function legacyAgentRoots(parsed: Record<string, unknown>, id: string): readonly ("mode" | "agent")[] {
-  // `mode` outranks `agent` in ConfigNormalize, so list it first.
-  const roots: ("mode" | "agent")[] = []
-  if (ownRecord(parsed.mode, id)) roots.push("mode")
-  if (ownRecord(parsed.agent, id)) roots.push("agent")
-  return roots
-}
-
-function hasLegacyAgentModel(parsed: Record<string, unknown>, id: string) {
-  if (id === "title" && typeof parsed.small_model === "string") return true
-  return legacyAgentRoots(parsed, id).some((root) => ownRecord(parsed[root], id)?.model !== undefined)
-}
-
-function splitModelVariant(model: string): readonly [string, string | undefined] {
-  const hash = model.indexOf("#")
-  if (hash === -1) return [model, undefined]
-  return [model.slice(0, hash), model.slice(hash + 1) || undefined]
-}
-
-function pruneEmptyObjectPath(text: string, [rootKey, childKey]: readonly [string, string]) {
-  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
-  if (!isRecord(parsed)) return text
-  const root = parsed[rootKey]
-  if (!isRecord(root)) return text
-  const child = root[childKey]
-  const emptyChild = isRecord(child) && Object.keys(child).length === 0
-  const withoutChild = emptyChild ? editConfigJson(text, [rootKey, childKey], undefined) : text
-  const remaining = Object.keys(root).filter((key) => key !== childKey || !emptyChild)
-  return remaining.length === 0 ? editConfigJson(withoutChild, [rootKey], undefined) : withoutChild
-}
-
-function editConfigJson(text: string, jsonPath: string[], value: unknown) {
-  if (value === undefined && !hasConfigPath(text, jsonPath)) return text
-  return applyEdits(text, modify(text, jsonPath, value, { formattingOptions: { tabSize: 2, insertSpaces: true } }))
-}
-
-function hasConfigPath(text: string, jsonPath: string[]) {
-  let current: unknown = parse(text, [], { allowTrailingComma: true })
-  for (const segment of jsonPath) {
-    if (!isRecord(current) || !Object.hasOwn(current, segment)) return false
-    current = current[segment]
-  }
-  return true
-}

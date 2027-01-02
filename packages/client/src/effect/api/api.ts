@@ -3468,6 +3468,15 @@ export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly worktree?: { readonly directory: string } | null | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null | undefined } } | undefined
+  readonly providers?:
+    | {
+        readonly [x: string]: {
+          readonly settings?:
+            | { readonly headerTimeout?: number | null | undefined; readonly chunkTimeout?: number | null | undefined }
+            | undefined
+        }
+      }
+    | undefined
   readonly experimental?:
     | { readonly mcp_apps?: boolean | null | undefined; readonly remote_gui_plugins?: boolean | null | undefined }
     | undefined
