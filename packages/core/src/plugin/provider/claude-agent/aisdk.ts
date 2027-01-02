@@ -5,6 +5,7 @@ import { Effect } from "effect"
 import { ClaudeAccounts } from "./claude/accounts.js"
 import { ClaudeQueryOptions } from "./claude/query-options.js"
 import type { ClaudeSessions } from "./claude/sessions.js"
+import { ClaudeSilence } from "./claude/silence.js"
 import { ClaudeAgentLanguageModel } from "./language-model/claude-agent-language-model.js"
 import { ClaudeProvider } from "./provider.js"
 
@@ -27,8 +28,11 @@ export const register = Effect.fn("ClaudeAISDK.register")(function* (ctx: Contex
         const dependencies: ClaudeAgentLanguageModel.Dependencies = {
           run: (request, signal) => run(accounts.run(request, configDirs), { signal }),
         }
+        // evt.options holds only the provider package's own settings; the timeouts stay on the model.
+        const limits = ClaudeSilence.limits(evt.model.settings)
         evt.sdk = {
-          languageModel: (modelID: string) => new ClaudeAgentLanguageModel.Model(modelID, dependencies, connection),
+          languageModel: (modelID: string) =>
+            new ClaudeAgentLanguageModel.Model(modelID, dependencies, connection, limits),
         }
       }),
     { providerID: ClaudeProvider.ID },

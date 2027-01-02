@@ -7,6 +7,7 @@ import type {
   LanguageModelV3StreamResult,
 } from "@ai-sdk/provider"
 import type { ClaudeSessions } from "../claude/sessions.js"
+import type { ClaudeSilence } from "../claude/silence.js"
 import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk"
 import { Provider } from "@opencode/schema/provider"
 import { ConvertClaudeStream } from "./convert-claude-stream.js"
@@ -26,6 +27,7 @@ export class Model implements LanguageModelV3 {
     readonly modelId: string,
     readonly dependencies: Dependencies,
     readonly connection: Readonly<Record<string, string>> = {},
+    readonly limits: ClaudeSilence.Limits = {},
   ) {}
 
   async doGenerate(_options: LanguageModelV3CallOptions): Promise<never> {
@@ -77,6 +79,7 @@ export class Model implements LanguageModelV3 {
               system,
               prompt: options.prompt,
               tools: offered,
+              limits: this.limits,
               emit: (message) => {
                 if (cancelled) return
                 for (const part of convert(message)) controller.enqueue(part)
